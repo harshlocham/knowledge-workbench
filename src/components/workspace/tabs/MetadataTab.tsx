@@ -64,6 +64,9 @@ export function MetadataTab({
 					}
 				/>
 				<Row label="Video ID" value={locator?.videoId ?? source?.videoId} />
+				{sourceMeta?.captionLanguage ? (
+					<Row label="Captions" value={sourceMeta.captionLanguage} />
+				) : null}
 				<Row label="URL" value={locator?.url ?? source?.originalUrl} />
 				<Row label="Heading" value={locator?.heading} />
 				<Row label="Chunks" value={sourceMeta?.chunkCount} />

@@ -1,0 +1,448 @@
+{
+	"_comment": "Trimmed InnerTube playerCaptionsTracklistRenderer for 3Blue1Brown 'But what is a neural network?' (aircAruvnKk), captured 2026-12-09. Signed baseUrls replaced with placeholders.",
+	"captionTracks": [
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=ar",
+			"name": {
+				"runs": [
+					{
+						"text": "Arabic"
+					}
+				]
+			},
+			"vssId": ".ar",
+			"languageCode": "ar",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=bn",
+			"name": {
+				"runs": [
+					{
+						"text": "Bangla"
+					}
+				]
+			},
+			"vssId": ".bn",
+			"languageCode": "bn",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=zh",
+			"name": {
+				"runs": [
+					{
+						"text": "Chinese"
+					}
+				]
+			},
+			"vssId": ".zh",
+			"languageCode": "zh",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=zh-CN",
+			"name": {
+				"runs": [
+					{
+						"text": "Chinese (China)"
+					}
+				]
+			},
+			"vssId": ".zh-CN",
+			"languageCode": "zh-CN",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=zh-TW",
+			"name": {
+				"runs": [
+					{
+						"text": "Chinese (Taiwan)"
+					}
+				]
+			},
+			"vssId": ".zh-TW",
+			"languageCode": "zh-TW",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=cs",
+			"name": {
+				"runs": [
+					{
+						"text": "Czech"
+					}
+				]
+			},
+			"vssId": ".cs",
+			"languageCode": "cs",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=en",
+			"name": {
+				"runs": [
+					{
+						"text": "English"
+					}
+				]
+			},
+			"vssId": ".en",
+			"languageCode": "en",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=en&kind=asr",
+			"name": {
+				"runs": [
+					{
+						"text": "English (auto-generated)"
+					}
+				]
+			},
+			"vssId": "a.en",
+			"languageCode": "en",
+			"isTranslatable": true,
+			"kind": "asr"
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=fil",
+			"name": {
+				"runs": [
+					{
+						"text": "Filipino"
+					}
+				]
+			},
+			"vssId": ".fil",
+			"languageCode": "fil",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=fr",
+			"name": {
+				"runs": [
+					{
+						"text": "French"
+					}
+				]
+			},
+			"vssId": ".fr",
+			"languageCode": "fr",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=de",
+			"name": {
+				"runs": [
+					{
+						"text": "German"
+					}
+				]
+			},
+			"vssId": ".de",
+			"languageCode": "de",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=el",
+			"name": {
+				"runs": [
+					{
+						"text": "Greek"
+					}
+				]
+			},
+			"vssId": ".el",
+			"languageCode": "el",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=iw",
+			"name": {
+				"runs": [
+					{
+						"text": "Hebrew"
+					}
+				]
+			},
+			"vssId": ".iw",
+			"languageCode": "iw",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=hi",
+			"name": {
+				"runs": [
+					{
+						"text": "Hindi"
+					}
+				]
+			},
+			"vssId": ".hi",
+			"languageCode": "hi",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=hu",
+			"name": {
+				"runs": [
+					{
+						"text": "Hungarian"
+					}
+				]
+			},
+			"vssId": ".hu",
+			"languageCode": "hu",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=it",
+			"name": {
+				"runs": [
+					{
+						"text": "Italian"
+					}
+				]
+			},
+			"vssId": ".it",
+			"languageCode": "it",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=ja",
+			"name": {
+				"runs": [
+					{
+						"text": "Japanese"
+					}
+				]
+			},
+			"vssId": ".ja",
+			"languageCode": "ja",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=ko",
+			"name": {
+				"runs": [
+					{
+						"text": "Korean"
+					}
+				]
+			},
+			"vssId": ".ko",
+			"languageCode": "ko",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=mr",
+			"name": {
+				"runs": [
+					{
+						"text": "Marathi"
+					}
+				]
+			},
+			"vssId": ".mr",
+			"languageCode": "mr",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=fa",
+			"name": {
+				"runs": [
+					{
+						"text": "Persian"
+					}
+				]
+			},
+			"vssId": ".fa",
+			"languageCode": "fa",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=fa-IR",
+			"name": {
+				"runs": [
+					{
+						"text": "Persian (Iran)"
+					}
+				]
+			},
+			"vssId": ".fa-IR",
+			"languageCode": "fa-IR",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=pl",
+			"name": {
+				"runs": [
+					{
+						"text": "Polish"
+					}
+				]
+			},
+			"vssId": ".pl",
+			"languageCode": "pl",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=pt",
+			"name": {
+				"runs": [
+					{
+						"text": "Portuguese"
+					}
+				]
+			},
+			"vssId": ".pt",
+			"languageCode": "pt",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=pt-BR",
+			"name": {
+				"runs": [
+					{
+						"text": "Portuguese (Brazil)"
+					}
+				]
+			},
+			"vssId": ".pt-BR",
+			"languageCode": "pt-BR",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=ro",
+			"name": {
+				"runs": [
+					{
+						"text": "Romanian"
+					}
+				]
+			},
+			"vssId": ".ro",
+			"languageCode": "ro",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=ru",
+			"name": {
+				"runs": [
+					{
+						"text": "Russian"
+					}
+				]
+			},
+			"vssId": ".ru",
+			"languageCode": "ru",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=es",
+			"name": {
+				"runs": [
+					{
+						"text": "Spanish"
+					}
+				]
+			},
+			"vssId": ".es",
+			"languageCode": "es",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=th",
+			"name": {
+				"runs": [
+					{
+						"text": "Thai"
+					}
+				]
+			},
+			"vssId": ".th",
+			"languageCode": "th",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=tr",
+			"name": {
+				"runs": [
+					{
+						"text": "Turkish"
+					}
+				]
+			},
+			"vssId": ".tr",
+			"languageCode": "tr",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=uk",
+			"name": {
+				"runs": [
+					{
+						"text": "Ukrainian"
+					}
+				]
+			},
+			"vssId": ".uk",
+			"languageCode": "uk",
+			"isTranslatable": true
+		},
+		{
+			"baseUrl": "https://www.youtube.com/api/timedtext?v=aircAruvnKk&lang=ur",
+			"name": {
+				"runs": [
+					{
+						"text": "Urdu"
+					}
+				]
+			},
+			"vssId": ".ur",
+			"languageCode": "ur",
+			"isTranslatable": true
+		}
+	],
+	"audioTracks": [
+		{
+			"audioTrackId": "uz.3",
+			"defaultCaptionTrackIndex": 6
+		},
+		{
+			"audioTrackId": "fr.3",
+			"defaultCaptionTrackIndex": 6
+		},
+		{
+			"audioTrackId": "de.3",
+			"defaultCaptionTrackIndex": 6
+		},
+		{
+			"audioTrackId": "ar.3",
+			"defaultCaptionTrackIndex": 6
+		},
+		{
+			"audioTrackId": "es.3",
+			"defaultCaptionTrackIndex": 6
+		},
+		{
+			"audioTrackId": "hi.3",
+			"defaultCaptionTrackIndex": 6
+		},
+		{
+			"audioTrackId": "ru.3",
+			"defaultCaptionTrackIndex": 6
+		},
+		{
+			"audioTrackId": "th.3",
+			"defaultCaptionTrackIndex": 6
+		},
+		{
+			"audioTrackId": "en-US.4",
+			"defaultCaptionTrackIndex": 6
+		}
+	],
+	"defaultAudioTrackIndex": 8
+}

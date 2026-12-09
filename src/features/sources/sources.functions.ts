@@ -9,6 +9,7 @@ import {
 	requireOwnedNotebook,
 	requireOwnedSource,
 } from "#/features/sources/notebook-access.server.ts";
+import { type SourceDTO, toSourceDTO } from "#/features/sources/source-dto.ts";
 import { enqueueBackgroundJob } from "#/lib/ingest/jobs.server.ts";
 import {
 	formatBytes,
@@ -29,7 +30,6 @@ import { extractYoutubePlaylist } from "#/lib/rag/extract-youtube-playlist.serve
 import { indexPdfSource } from "#/lib/rag/index-pdf-source.server.ts";
 import {
 	clearSourceIndex,
-	type IndexProgress,
 	setSourceStatus,
 } from "#/lib/rag/index-source.server.ts";
 import {
@@ -49,70 +49,7 @@ import {
 	vttStorageKey,
 } from "#/lib/storage/files.server.ts";
 
-export type SourceDTO = {
-	id: string;
-	notebookId: string;
-	type: "pdf" | "text" | "url" | "youtube" | "vtt";
-	title: string;
-	status: "uploading" | "indexing" | "ready" | "failed";
-	errorMessage: string | null;
-	originalUrl: string | null;
-	charCount: number | null;
-	chunkCount: number | null;
-	pageCount: number | null;
-	indexProgress: IndexProgress | null;
-	createdAt: string;
-	updatedAt: string;
-};
-
-function readMetaNumber(metadata: unknown, key: string): number | null {
-	if (!metadata || typeof metadata !== "object") {
-		return null;
-	}
-	const value = (metadata as Record<string, unknown>)[key];
-	return typeof value === "number" ? value : null;
-}
-
-function readIndexProgress(metadata: unknown): IndexProgress | null {
-	if (!metadata || typeof metadata !== "object") {
-		return null;
-	}
-	const value = (metadata as Record<string, unknown>).indexProgress;
-	if (!value || typeof value !== "object") {
-		return null;
-	}
-	const progress = value as Partial<IndexProgress>;
-	if (
-		typeof progress.phase !== "string" ||
-		typeof progress.percent !== "number" ||
-		typeof progress.message !== "string"
-	) {
-		return null;
-	}
-	return {
-		phase: progress.phase as IndexProgress["phase"],
-		percent: progress.percent,
-		message: progress.message,
-	};
-}
-
-function toSourceDTO(row: typeof sources.$inferSelect): SourceDTO {
-	return {
-		id: row.id,
-		notebookId: row.notebookId,
-		type: row.type,
-		title: row.title,
-		status: row.status,
-		errorMessage: row.errorMessage,
-		originalUrl: row.originalUrl,
-		charCount: readMetaNumber(row.metadata, "charCount"),
-		chunkCount: readMetaNumber(row.metadata, "chunkCount"),
-		pageCount: readMetaNumber(row.metadata, "pageCount"),
-		indexProgress: readIndexProgress(row.metadata),
-		createdAt: row.createdAt.toISOString(),
-		updatedAt: row.updatedAt.toISOString(),
-	};
-}
+export type { SourceDTO } from "#/features/sources/source-dto.ts";
 
 function decodeBase64(base64: string) {
 	return Uint8Array.from(Buffer.from(base64, "base64"));

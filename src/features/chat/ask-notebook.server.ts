@@ -1,9 +1,14 @@
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 
 import { db } from "#/db/index.ts";
-import { messages, type MessageCitation } from "#/db/schema/messages.ts";
+import { messages } from "#/db/schema/messages.ts";
 import { sources } from "#/db/schema/sources.ts";
 import type { ChatMessageDTO } from "#/features/chat/chat.types.ts";
+import { finalizeAnswerCitations } from "#/lib/chat/answer-citations.ts";
+import {
+	checkAnswerGrounding,
+	isGroundingCheckEnabled,
+} from "#/lib/rag/grounding-check.server.ts";
 import { retrieveHybridNotebookChunks } from "#/lib/rag/hybrid-retrieve.server.ts";
 import {
 	generateGroundedAnswerStream,
@@ -19,6 +24,7 @@ export type AskPhase =
 	| "searching"
 	| "ranking"
 	| "writing"
+	| "verifying"
 	| "saving";
 
 export type AskPhaseEvent = {
@@ -32,7 +38,13 @@ function buildHistorySummary(
 	return rows
 		.map((row) => {
 			const label = row.role === "user" ? "User" : "Assistant";
-			const text = row.content.replace(/\s+/g, " ").trim().slice(0, 400);
+			// Drop old [n] markers: they point at a previous answer's sources and
+			// would otherwise leak into this answer's numbering.
+			const text = row.content
+				.replace(/\[(?:\d+|not found in sources)\]/g, "")
+				.replace(/\s+/g, " ")
+				.trim()
+				.slice(0, 400);
 			return `${label}: ${text}`;
 		})
 		.join("\n");
@@ -47,52 +59,6 @@ function toMessageDTO(row: typeof messages.$inferSelect): ChatMessageDTO {
 		citations: row.citations ?? [],
 		createdAt: row.createdAt.toISOString(),
 	};
-}
-
-function buildCitations(
-	answer: string,
-	citedIndexes: number[],
-	contexts: RetrievedContext[],
-) {
-	const indexes =
-		citedIndexes.length > 0
-			? citedIndexes
-			: /cannot find|couldn't find|do not contain|don't contain|no relevant/i.test(
-						answer,
-					)
-				? []
-				: contexts.slice(0, 2).map((ctx) => ctx.index);
-
-	const citations: MessageCitation[] = [];
-	for (const citationNumber of indexes) {
-		const ctx = contexts.find((item) => item.index === citationNumber);
-		if (!ctx) continue;
-		citations.push({
-			chunkId: ctx.chunkId,
-			sourceId: ctx.sourceId,
-			sourceTitle: ctx.sourceTitle,
-			quote: ctx.text.slice(0, 280),
-			locator: ctx.locator,
-			citationNumber,
-		});
-	}
-
-	let finalAnswer = answer;
-	if (
-		contexts.length > 0 &&
-		citedIndexes.length === 0 &&
-		citations.length > 0 &&
-		!/cannot find|couldn't find|do not contain|don't contain|no relevant/i.test(
-			answer,
-		)
-	) {
-		const fallback = citations
-			.map((citation) => `[${citation.citationNumber}]`)
-			.join(" ");
-		finalAnswer = `${answer}\n\nSources: ${fallback}`;
-	}
-
-	return { citations, finalAnswer };
 }
 
 /**
@@ -220,16 +186,25 @@ export async function runNotebookAsk(options: {
 
 	emit("writing", "Writing answer…");
 
-	const { answer, citedIndexes } = await generateGroundedAnswerStream({
+	const { answer } = await generateGroundedAnswerStream({
 		question,
 		contexts,
 		historySummary,
 		onToken: options.onToken,
 	});
 
-	const { citations, finalAnswer } = buildCitations(
-		answer,
-		citedIndexes,
+	let checkedAnswer = answer;
+	if (contexts.length > 0 && isGroundingCheckEnabled()) {
+		emit("verifying", "Checking citations against sources…");
+		const report = await checkAnswerGrounding({ answer, contexts });
+		checkedAnswer = report.answer;
+		console.info(
+			`[grounding] pairs=${report.pairs} lexical=${report.lexicalPasses} judged=${report.judged} unsupported=${report.unsupportedPairs} judgeMs=${report.judgeMs}${report.failedOpen ? " failedOpen" : ""}`,
+		);
+	}
+
+	const { content: finalAnswer, citations } = finalizeAnswerCitations(
+		checkedAnswer,
 		contexts,
 	);
 

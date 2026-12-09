@@ -2,15 +2,16 @@ import { eq } from "drizzle-orm";
 
 import { db } from "#/db/index.ts";
 import { sources } from "#/db/schema/sources.ts";
+import { friendlyIngestError } from "#/lib/ingest/limits.ts";
 import { chunkVttCues } from "#/lib/rag/chunk-vtt.ts";
 import { extractYoutubeTranscript } from "#/lib/rag/extract-youtube.server.ts";
-import { friendlyIngestError } from "#/lib/ingest/limits.ts";
 import {
 	clearSourceIndex,
 	persistSourceChunks,
 	setSourceIndexProgress,
 	setSourceStatus,
 } from "#/lib/rag/index-source.server.ts";
+import type { CaptionKind } from "#/lib/rag/youtube-caption-tracks.ts";
 import type { YoutubeCueInput } from "#/lib/rag/youtube-transcript-shared.ts";
 import {
 	extractYoutubeVideoId,
@@ -24,7 +25,11 @@ export type YoutubeSourceMetadata = {
 	durationSeconds: number;
 	videoId: string;
 	watchUrl: string;
+	/** Language code of the indexed caption track, e.g. "en". */
 	language?: string;
+	/** manual / auto / translated — see youtube-caption-tracks.ts. */
+	captionKind?: CaptionKind;
+	captionSourceLanguage?: string;
 	cues: Array<{
 		cueIndex: number;
 		tStart: number;
@@ -68,8 +73,13 @@ export async function indexYoutubeSource(options: {
 
 	try {
 		const existingCues = options.existingMetadata?.cues;
+		// Cues saved before ranked track selection may be in the wrong language
+		// (YouTube lists tracks alphabetically) — only reuse cues that recorded
+		// how their track was chosen.
 		const hasStoredCues =
-			Array.isArray(existingCues) && existingCues.length > 0;
+			Array.isArray(existingCues) &&
+			existingCues.length > 0 &&
+			typeof options.existingMetadata?.captionKind === "string";
 
 		await setSourceIndexProgress(sourceId, {
 			phase: "extracting",
@@ -81,6 +91,8 @@ export async function indexYoutubeSource(options: {
 		let watchUrl: string;
 		let title: string;
 		let language: string | undefined;
+		let captionKind: CaptionKind | undefined;
+		let captionSourceLanguage: string | undefined;
 		let cues: ReturnType<typeof normalizeCues>;
 
 		if (hasStoredCues) {
@@ -98,6 +110,11 @@ export async function indexYoutubeSource(options: {
 				typeof options.existingMetadata?.language === "string"
 					? options.existingMetadata.language
 					: undefined;
+			captionKind = options.existingMetadata?.captionKind as CaptionKind;
+			captionSourceLanguage =
+				typeof options.existingMetadata?.captionSourceLanguage === "string"
+					? options.existingMetadata.captionSourceLanguage
+					: undefined;
 		} else {
 			const extracted = await extractYoutubeTranscript(options.urlOrId);
 			videoId = extracted.videoId;
@@ -105,6 +122,8 @@ export async function indexYoutubeSource(options: {
 			cues = extracted.cues;
 			title = extracted.title;
 			language = extracted.language;
+			captionKind = extracted.captionKind;
+			captionSourceLanguage = extracted.captionSourceLanguage;
 		}
 
 		if (cues.length === 0) {
@@ -142,6 +161,8 @@ export async function indexYoutubeSource(options: {
 				videoId,
 				watchUrl,
 				language,
+				captionKind,
+				captionSourceLanguage,
 				cues,
 			} satisfies YoutubeSourceMetadata & Record<string, unknown>,
 		});

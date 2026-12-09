@@ -8,6 +8,7 @@ import { notebooks } from "#/db/schema/notebooks.ts";
 import { sources } from "#/db/schema/sources.ts";
 import { getOptionalUserId, requireUserId } from "#/lib/auth.server.ts";
 import { AppError } from "#/lib/errors.ts";
+import { isUntitledNotebookTitle } from "#/lib/notebook-title.ts";
 import { assertNotebookCountAllowed } from "#/lib/plans/limits.ts";
 import { getUserPlanLimits } from "#/lib/plans/plan.server.ts";
 import { deletePointsByNotebookId } from "#/lib/qdrant/points.ts";
@@ -121,6 +122,8 @@ export const updateNotebook = createServerFn({ method: "POST" })
 			id: z.string().uuid(),
 			title: z.string().trim().min(1).max(200).optional(),
 			description: z.string().trim().max(2000).nullable().optional(),
+			/** Auto-title: apply `title` only if the notebook is still "Untitled". */
+			onlyIfUntitled: z.boolean().optional(),
 		}),
 	)
 	.handler(async ({ data }) => {
@@ -130,7 +133,20 @@ export const updateNotebook = createServerFn({ method: "POST" })
 			updatedAt: new Date(),
 		};
 
-		if (data.title !== undefined) {
+		let applyTitle = data.title !== undefined;
+		if (applyTitle && data.onlyIfUntitled) {
+			const [current] = await db
+				.select({ title: notebooks.title })
+				.from(notebooks)
+				.where(and(eq(notebooks.id, data.id), eq(notebooks.ownerId, userId)))
+				.limit(1);
+			if (!current) {
+				throw notFound();
+			}
+			applyTitle = isUntitledNotebookTitle(current.title);
+		}
+
+		if (applyTitle && data.title !== undefined) {
 			updates.title = data.title;
 		}
 		if (data.description !== undefined) {

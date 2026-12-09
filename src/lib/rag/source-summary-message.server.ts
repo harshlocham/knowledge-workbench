@@ -2,9 +2,10 @@ import { and, asc, eq, sql } from "drizzle-orm";
 
 import { db } from "#/db/index.ts";
 import { chunks } from "#/db/schema/chunks.ts";
-import { messages, type MessageCitation } from "#/db/schema/messages.ts";
+import { type MessageCitation, messages } from "#/db/schema/messages.ts";
 import { notebooks } from "#/db/schema/notebooks.ts";
 import { sources } from "#/db/schema/sources.ts";
+import { finalizeSummaryCitations } from "#/lib/chat/answer-citations.ts";
 import {
 	notebookDescriptionFromSummary,
 	shouldAutoUpdateNotebookDescription,
@@ -79,7 +80,7 @@ export async function postSourceAddedSummaryMessage(options: {
 		return null;
 	}
 
-	const { summary, citedIndexes } = await generateSourceAddedSummary({
+	const { summary } = await generateSourceAddedSummary({
 		sourceTitle: source.title,
 		sourceType,
 		excerpts: sample.map((chunk) => ({
@@ -88,39 +89,24 @@ export async function postSourceAddedSummaryMessage(options: {
 		})),
 	});
 
-	const citations: MessageCitation[] = citedIndexes
-		.map((index) => {
-			const chunk = sample[index - 1];
-			if (!chunk) return null;
-			return {
-				chunkId: chunk.id,
-				sourceId,
-				sourceTitle: source.title,
-				quote: chunk.content.slice(0, 280),
-				locator: chunk.locator ?? {},
-				citationNumber: index,
-			} satisfies MessageCitation;
-		})
-		.filter((item): item is MessageCitation => item != null);
-
-	// Always include at least the first chunk so the summary is openable.
-	if (citations.length === 0 && sample[0]) {
-		citations.push({
-			chunkId: sample[0].id,
+	const { content, citations } = finalizeSummaryCitations(
+		summary,
+		sample.map((chunk, index) => ({
+			index: index + 1,
+			chunkId: chunk.id,
 			sourceId,
 			sourceTitle: source.title,
-			quote: sample[0].content.slice(0, 280),
-			locator: sample[0].locator ?? {},
-			citationNumber: 1,
-		});
-	}
+			text: chunk.content,
+			locator: chunk.locator ?? {},
+		})),
+	);
 
 	const [message] = await db
 		.insert(messages)
 		.values({
 			notebookId,
 			role: "assistant",
-			content: summary,
+			content,
 			citations,
 		})
 		.returning({ id: messages.id });
@@ -338,43 +324,29 @@ export async function tryFinalizeImportBatchSummary(options: {
 		return null;
 	}
 
-	const { summary, citedIndexes } = await generateBatchSourcesAddedSummary({
+	const { summary } = await generateBatchSourcesAddedSummary({
 		batchTitle,
 		sources: perSource,
 	});
 
-	const citations: MessageCitation[] = citedIndexes
-		.map((index) => {
-			const excerpt = flat.find((item) => item.globalIndex === index);
-			if (!excerpt) return null;
-			return {
-				chunkId: excerpt.chunkId,
-				sourceId: excerpt.sourceId,
-				sourceTitle: excerpt.sourceTitle,
-				quote: excerpt.content.slice(0, 280),
-				locator: excerpt.locator ?? {},
-				citationNumber: index,
-			} satisfies MessageCitation;
-		})
-		.filter((item): item is MessageCitation => item != null);
-
-	if (citations.length === 0 && flat[0]) {
-		citations.push({
-			chunkId: flat[0].chunkId,
-			sourceId: flat[0].sourceId,
-			sourceTitle: flat[0].sourceTitle,
-			quote: flat[0].content.slice(0, 280),
-			locator: flat[0].locator ?? {},
-			citationNumber: 1,
-		});
-	}
+	const { content, citations } = finalizeSummaryCitations(
+		summary,
+		flat.map((excerpt) => ({
+			index: excerpt.globalIndex,
+			chunkId: excerpt.chunkId,
+			sourceId: excerpt.sourceId,
+			sourceTitle: excerpt.sourceTitle,
+			text: excerpt.content,
+			locator: excerpt.locator ?? {},
+		})),
+	);
 
 	const [message] = await db
 		.insert(messages)
 		.values({
 			notebookId,
 			role: "assistant",
-			content: summary,
+			content,
 			citations,
 		})
 		.returning({ id: messages.id });

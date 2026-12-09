@@ -20,6 +20,8 @@ export type MessageCitation = {
 	quote?: string;
 	locator?: ChunkLocator;
 	citationNumber?: number;
+	/** Answer sentence(s) that cite this chunk — drives sentence-level highlighting. */
+	claim?: string;
 };
 
 export const messages = pgTable(

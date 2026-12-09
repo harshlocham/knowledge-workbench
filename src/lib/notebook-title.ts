@@ -44,23 +44,36 @@ function rankedSources(sources: SourceDTO[]) {
 	});
 }
 
-function rankedSourceTitles(sources: SourceDTO[]) {
-	return rankedSources(sources)
-		.map((source) => source.title.trim())
-		.filter((title) => title.length > 0);
+/**
+ * Auto-title source: the earliest-added source that is ready and has a real
+ * title. Failed / still-indexing sources never name a notebook, and titles
+ * are never combined ("A · B").
+ */
+export function deriveNotebookTitleFromSources(sources: SourceDTO[]) {
+	const firstReady = [...sources]
+		.filter(
+			(source) => source.status === "ready" && !isWeakSourceTitle(source.title),
+		)
+		.sort(
+			(a, b) =>
+				new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+		)[0];
+	return firstReady ? firstReady.title.trim().slice(0, 200) : null;
 }
 
-/** Prefer ready sources with stronger titles (e.g. after YouTube/URL fetch). */
-export function deriveNotebookTitleFromSources(sources: SourceDTO[]) {
-	const titles = rankedSourceTitles(sources);
-	if (titles.length === 0) return null;
-
-	if (titles.length === 1) {
-		return titles[0]!.slice(0, 200);
-	}
-
-	const combined = `${titles[0]} · ${titles[1]}`;
-	return combined.slice(0, 200);
+/**
+ * The title to auto-apply now, or null. Applies once: only while the notebook
+ * is still "Untitled" and the user has not renamed it — after the first auto
+ * title is saved the notebook is no longer untitled, so this stays null.
+ */
+export function nextAutoNotebookTitle(options: {
+	currentTitle: string;
+	sources: SourceDTO[];
+	userRenamed: boolean;
+}) {
+	if (options.userRenamed) return null;
+	if (!isUntitledNotebookTitle(options.currentTitle)) return null;
+	return deriveNotebookTitleFromSources(options.sources);
 }
 
 /**

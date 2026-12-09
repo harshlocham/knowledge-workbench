@@ -191,15 +191,22 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-a {
-  color: var(--lagoon-deep);
-  text-decoration-color: color-mix(in oklab, var(--lagoon-deep) 40%, transparent);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 2px;
-}
+/*
+ * In a layer so utilities win: unlayered, this colour beat `text-primary-foreground`
+ * on link-styled buttons (<Button asChild><Link/></Button>), leaving teal text on a
+ * teal button ("Open notebooks" looked disabled).
+ */
+@layer base {
+  a {
+    color: var(--lagoon-deep);
+    text-decoration-color: color-mix(in oklab, var(--lagoon-deep) 40%, transparent);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 2px;
+  }
 
-a:hover {
-  color: var(--sea-ink);
+  a:hover {
+    color: var(--sea-ink);
+  }
 }
 
 code {

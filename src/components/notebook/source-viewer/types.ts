@@ -4,6 +4,8 @@ export type ViewerHighlight = {
 	chunkId: string;
 	content: string;
 	locator?: MessageCitation["locator"];
+	/** Answer sentence(s) that cited this chunk — focuses the highlight. */
+	claim?: string;
 };
 
 export type ViewerCue = {

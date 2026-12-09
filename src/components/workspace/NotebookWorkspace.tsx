@@ -70,6 +70,10 @@ import { generateResearchBriefArtifact } from "#/features/studio/research-brief.
 import { generateStudyGuideArtifact } from "#/features/studio/study-guide.functions.ts";
 import { useWorkspaceLayout } from "#/hooks/use-workspace-layout.ts";
 import { track } from "#/lib/analytics.ts";
+import {
+	displayableAnswer,
+	renumberCitations,
+} from "#/lib/chat/answer-citations.ts";
 import { askNotebookStream } from "#/lib/chat/ask-stream.ts";
 import {
 	isLimitOrProError,
@@ -77,6 +81,7 @@ import {
 	upgradeSourceForError,
 } from "#/lib/errors.ts";
 import { fileToBase64 } from "#/lib/file-to-base64.ts";
+import { deriveTextSourceTitle } from "#/lib/source-title.ts";
 import {
 	formatBytes,
 	friendlyIngestError,
@@ -84,9 +89,8 @@ import {
 } from "#/lib/ingest/limits.ts";
 import {
 	deriveNotebookDescriptionFromSources,
-	deriveNotebookTitleFromSources,
 	isEmptyNotebookDescription,
-	isUntitledNotebookTitle,
+	nextAutoNotebookTitle,
 	shouldAutoUpdateNotebookDescription,
 } from "#/lib/notebook-title.ts";
 
@@ -151,7 +155,8 @@ export function NotebookWorkspace({
 	);
 	const [mobileSourcesOpen, setMobileSourcesOpen] = useState(false);
 	const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
-	const autoTitleEnabledRef = useRef(isUntitledNotebookTitle(notebook.title));
+	/** Set once the user renames the notebook; auto-titling never runs again. */
+	const userRenamedTitleRef = useRef(false);
 	const autoDescriptionEnabledRef = useRef(
 		isEmptyNotebookDescription(notebook.description),
 	);
@@ -200,9 +205,6 @@ export function NotebookWorkspace({
 
 	useEffect(() => {
 		setNotebookState(notebook);
-		if (isUntitledNotebookTitle(notebook.title)) {
-			autoTitleEnabledRef.current = true;
-		}
 		if (isEmptyNotebookDescription(notebook.description)) {
 			autoDescriptionEnabledRef.current = true;
 		}
@@ -246,9 +248,11 @@ export function NotebookWorkspace({
 			return;
 		}
 
-		const nextTitle = autoTitleEnabledRef.current
-			? deriveNotebookTitleFromSources(sources)
-			: null;
+		const nextTitle = nextAutoNotebookTitle({
+			currentTitle: notebookState.title,
+			sources,
+			userRenamed: userRenamedTitleRef.current,
+		});
 		const canAutoDescription =
 			autoDescriptionEnabledRef.current &&
 			shouldAutoUpdateNotebookDescription(
@@ -275,7 +279,9 @@ export function NotebookWorkspace({
 		void updateNotebookFn({
 			data: {
 				id: notebookState.id,
-				...(titleChanged ? { title: nextTitle! } : {}),
+				// Server re-checks the notebook is still untitled, so an auto
+				// title can never overwrite a rename made elsewhere.
+				...(titleChanged ? { title: nextTitle!, onlyIfUntitled: true } : {}),
 				...(descriptionChanged ? { description: nextDescription! } : {}),
 			},
 		})
@@ -425,7 +431,12 @@ export function NotebookWorkspace({
 		setMobileToolsOpen(isMobileViewport);
 	}
 
-	async function loadViewer(options: { sourceId: string; chunkId?: string }) {
+	async function loadViewer(options: {
+		sourceId: string;
+		chunkId?: string;
+		/** Cited answer sentence(s): narrows the highlight within the chunk. */
+		claim?: string;
+	}) {
 		setViewerLoading(true);
 		revealKnowledgeTools();
 		try {
@@ -435,7 +446,11 @@ export function NotebookWorkspace({
 					chunkId: options.chunkId,
 				},
 			});
-			setViewer(data);
+			setViewer(
+				data.highlight && options.claim
+					? { ...data, highlight: { ...data.highlight, claim: options.claim } }
+					: data,
+			);
 		} catch {
 			setViewer(null);
 		} finally {
@@ -445,7 +460,11 @@ export function NotebookWorkspace({
 
 	async function openCitation(citation: MessageCitation, messageId: string) {
 		const message = messages.find((item) => item.id === messageId);
-		const nav = (message?.citations ?? [citation]).map((item) => ({
+		// Same numbering the bubble shows (stored messages are renumbered on display).
+		const shown = message
+			? displayableAnswer(message.content, message.citations ?? []).citations
+			: [];
+		const nav = (shown.length > 0 ? shown : [citation]).map((item) => ({
 			...item,
 			key: citationKey(messageId, item),
 		}));
@@ -454,6 +473,7 @@ export function NotebookWorkspace({
 		await loadViewer({
 			sourceId: citation.sourceId,
 			chunkId: citation.chunkId,
+			claim: citation.claim,
 		});
 	}
 
@@ -462,6 +482,7 @@ export function NotebookWorkspace({
 		await loadViewer({
 			sourceId: citation.sourceId,
 			chunkId: citation.chunkId,
+			claim: citation.claim,
 		});
 	}
 
@@ -577,6 +598,7 @@ export function NotebookWorkspace({
 		await loadViewer({
 			sourceId: citation.sourceId,
 			chunkId: citation.chunkId,
+			claim: citation.claim,
 		});
 	}
 
@@ -597,7 +619,8 @@ export function NotebookWorkspace({
 				created = await createTextSourceFn({
 					data: {
 						notebookId: notebook.id,
-						title: payload.title.trim() || "Text source",
+						title:
+							payload.title.trim() || deriveTextSourceTitle(payload.content),
 						content: payload.content.trim(),
 					},
 				});
@@ -749,6 +772,8 @@ export function NotebookWorkspace({
 			createdAt: new Date().toISOString(),
 		};
 		const streamingAssistantId = `optimistic-assistant-${Date.now()}`;
+		// Raw streamed text; displayed with per-answer citation numbers ([1], [2]…).
+		let streamedAnswer = "";
 		setMessages((prev) => [...prev, optimisticUser]);
 
 		try {
@@ -778,6 +803,8 @@ export function NotebookWorkspace({
 				},
 				onToken: (token) => {
 					setAskStatus(null);
+					streamedAnswer += token;
+					const content = renumberCitations(streamedAnswer).text;
 					setMessages((prev) => {
 						const existing = prev.find((m) => m.id === streamingAssistantId);
 						if (!existing) {
@@ -787,7 +814,7 @@ export function NotebookWorkspace({
 									id: streamingAssistantId,
 									notebookId: notebook.id,
 									role: "assistant" as const,
-									content: token,
+									content,
 									citations: [],
 									createdAt: new Date().toISOString(),
 								},
@@ -795,7 +822,7 @@ export function NotebookWorkspace({
 						}
 						return prev.map((message) =>
 							message.id === streamingAssistantId
-								? { ...message, content: message.content + token }
+								? { ...message, content }
 								: message,
 						);
 					});
@@ -835,7 +862,7 @@ export function NotebookWorkspace({
 	}
 
 	async function handleRename(title: string) {
-		autoTitleEnabledRef.current = false;
+		userRenamedTitleRef.current = true;
 		const updated = await updateNotebookFn({
 			data: { id: notebookState.id, title },
 		});

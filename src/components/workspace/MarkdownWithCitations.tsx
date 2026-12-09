@@ -4,6 +4,7 @@ import remarkGfm from "remark-gfm";
 
 import { CitationBadge } from "#/components/workspace/CitationBadge.tsx";
 import type { MessageCitation } from "#/db/schema/messages.ts";
+import { UNSUPPORTED_MARKER } from "#/lib/chat/answer-citations.ts";
 import { cn } from "#/lib/utils.ts";
 
 /**
@@ -12,6 +13,18 @@ import { cn } from "#/lib/utils.ts";
  */
 export function citationKey(ownerId: string, citation: MessageCitation) {
 	return `${ownerId}:${citation.chunkId}:${citation.citationNumber ?? ""}`;
+}
+
+/** Shown where the grounding check found no support in the cited source. */
+function UnsupportedClaimBadge() {
+	return (
+		<span
+			title="The cited source does not support this sentence, so its citation was removed."
+			className="mx-0.5 inline-flex -translate-y-px items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-amber-900 ring-1 ring-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-800"
+		>
+			not found in sources
+		</span>
+	);
 }
 
 type CitationResolver = (citationNumber: number) => MessageCitation | undefined;
@@ -48,10 +61,15 @@ function injectCitationBadges(
 		// Keys use the character offset within the text, which is stable per render.
 		let offset = 0;
 
-		for (const part of node.split(/(\[\d+\])/g)) {
+		for (const part of node.split(/(\[\d+\]|\[not found in sources\])/g)) {
 			const start = offset;
 			offset += part.length;
 			if (!part) continue;
+
+			if (part === UNSUPPORTED_MARKER) {
+				children.push(<UnsupportedClaimBadge key={`u-${start}`} />);
+				continue;
+			}
 
 			const match = part.match(/^\[(\d+)\]$/);
 			if (!match) {

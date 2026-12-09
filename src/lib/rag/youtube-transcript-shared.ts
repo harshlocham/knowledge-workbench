@@ -102,35 +102,6 @@ export function transcriptItemsToCues(
 		.filter((cue) => cue.text.length > 0);
 }
 
-export type CaptionTrack = {
-	baseUrl: string;
-	languageCode: string;
-};
-
-export function captionTracksFromPlayerResponse(
-	player: Record<string, unknown>,
-): CaptionTrack[] {
-	const captions = player.captions as
-		| {
-				playerCaptionsTracklistRenderer?: {
-					captionTracks?: Array<{
-						baseUrl?: string;
-						languageCode?: string;
-					}>;
-				};
-		  }
-		| undefined;
-
-	const tracks = captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
-
-	return tracks
-		.filter((t) => typeof t.baseUrl === "string" && t.baseUrl.length > 0)
-		.map((t) => ({
-			baseUrl: t.baseUrl!,
-			languageCode: t.languageCode || "en",
-		}));
-}
-
 /** Parse `var ytInitialPlayerResponse = {...}` from a watch-page HTML body. */
 export function parseYtInitialPlayerResponse(
 	html: string,
@@ -170,15 +141,6 @@ function parseBalancedJsonObject(
 		}
 	}
 	return null;
-}
-
-/** Prefer English tracks, then keep original order. */
-export function sortCaptionTracks(tracks: CaptionTrack[]): CaptionTrack[] {
-	return [...tracks].sort((a, b) => {
-		const score = (code: string) =>
-			code === "en" || code.startsWith("en-") ? 0 : 1;
-		return score(a.languageCode) - score(b.languageCode);
-	});
 }
 
 /** Candidate caption URLs — default + srv3 (library often gets empty XML otherwise). */
