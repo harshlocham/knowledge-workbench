@@ -29,6 +29,7 @@ import {
 	TabsTrigger,
 } from "#/components/ui/tabs.tsx";
 import { AddSourceSheet } from "#/components/workspace/AddSourceSheet.tsx";
+import { BuildLearningPathCta } from "#/components/workspace/BuildLearningPathCta.tsx";
 import { ChatPanel } from "#/components/workspace/ChatPanel.tsx";
 import { EditableNotebookTitle } from "#/components/workspace/EditableNotebookTitle.tsx";
 import { FirstNotebookGuide } from "#/components/workspace/FirstNotebookGuide.tsx";
@@ -1145,7 +1146,7 @@ export function NotebookWorkspace({
 
 							{(sources.length < 2 || readyCount < 1) && (
 								<div className="border-b border-border bg-[var(--workspace-bg)] px-3 py-3 sm:px-4">
-									<FirstNotebookGuide
+									{/* <FirstNotebookGuide
 										sourceCount={sources.length}
 										readyCount={readyCount}
 										onAddSources={openAddSources}
@@ -1153,9 +1154,23 @@ export function NotebookWorkspace({
 											setCenterMode("studio");
 											track("studio_opened");
 										}}
-									/>
+									/> */}
 								</div>
 							)}
+
+							{readyCount >= 1 &&
+							!artifacts.some((row) => row.type === "learning_roadmap") ? (
+								<div className="border-b border-border bg-[var(--workspace-bg)] px-3 py-3 sm:px-4">
+									<BuildLearningPathCta
+										busy={generatingType === "learning_roadmap"}
+										onBuild={() => {
+											setCenterMode("studio");
+											track("studio_opened");
+											void handleGenerateArtifact("learning_roadmap");
+										}}
+									/>
+								</div>
+							) : null}
 
 							{/* Both panes stay mounted so chat scroll survives a switch. */}
 							<TabsContent

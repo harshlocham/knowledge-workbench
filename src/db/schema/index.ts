@@ -26,6 +26,7 @@ export {
 	messages,
 } from "./messages.ts";
 export { notebooks } from "./notebooks.ts";
+export { roadmapProgress } from "./roadmap-progress.ts";
 export {
 	sourceStatusEnum,
 	sources,

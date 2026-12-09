@@ -24,6 +24,7 @@
     "test:export-share": "bun run scripts/test-artifact-export-share.ts",
     "test:plan-limits": "bun run scripts/test-plan-limits.ts",
     "test:studio-reliability": "bun run scripts/test-studio-reliability.ts",
+    "test:roadmap-progress": "bun run scripts/test-roadmap-progress.ts",
     "test:youtube-captions": "bun run scripts/test-youtube-captions.ts",
     "test:grounding": "bun run scripts/test-answer-grounding.ts",
     "test:grounding:live": "bun run scripts/test-answer-grounding.ts --live",
