@@ -1,4 +1,3 @@
-import { useRef, useState } from "react";
 import {
 	ClipboardPaste,
 	FileUp,
@@ -7,8 +6,10 @@ import {
 	Upload,
 	X,
 } from "lucide-react";
+import { useRef, useState } from "react";
 
 import { Button } from "#/components/ui/button.tsx";
+import { Input } from "#/components/ui/input.tsx";
 import {
 	Sheet,
 	SheetContent,
@@ -23,6 +24,7 @@ import {
 	isYoutubeUrl,
 } from "#/lib/detect-source.ts";
 import { formatBytes, INGEST_LIMITS } from "#/lib/ingest/limits.ts";
+import { deriveTextSourceTitle } from "#/lib/source-title.ts";
 import { cn } from "#/lib/utils.ts";
 
 export type AddSourceMode = "text" | "pdf" | "url" | "vtt" | "youtube";
@@ -53,6 +55,7 @@ export function AddSourceSheet({
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const [entry, setEntry] = useState<EntryMode>("auto");
 	const [paste, setPaste] = useState("");
+	const [textTitle, setTextTitle] = useState("");
 	const [file, setFile] = useState<File | null>(null);
 	const [dragOver, setDragOver] = useState(false);
 	const [localError, setLocalError] = useState<string | null>(null);
@@ -60,6 +63,7 @@ export function AddSourceSheet({
 	function reset() {
 		setEntry("auto");
 		setPaste("");
+		setTextTitle("");
 		setFile(null);
 		setLocalError(null);
 		if (fileInputRef.current) {
@@ -156,7 +160,9 @@ export function AddSourceSheet({
 			} else {
 				await onSubmit({
 					mode: "text",
-					title: "Text source",
+					title:
+						textTitle.trim().slice(0, INGEST_LIMITS.maxTitleLength) ||
+						deriveTextSourceTitle(detected.content),
 					content: detected.content,
 					url: "",
 					youtubeUrl: "",
@@ -189,6 +195,13 @@ export function AddSourceSheet({
 		}
 		return null;
 	})();
+
+	// Title field: always on the Text tab, and whenever pasted input is text.
+	const showTextTitle =
+		!file &&
+		(entry === "text" ||
+			(entry === "auto" &&
+				detectSourceInput({ text: paste.trim() })?.kind === "text"));
 
 	const placeholder =
 		entry === "link"
@@ -242,6 +255,29 @@ export function AddSourceSheet({
 
 					{detectionHint ? (
 						<p className="text-xs font-medium text-primary">{detectionHint}</p>
+					) : null}
+
+					{showTextTitle ? (
+						<div className="flex flex-col gap-1.5">
+							<label
+								htmlFor="text-source-title"
+								className="text-xs font-medium text-muted-foreground"
+							>
+								Title (optional)
+							</label>
+							<Input
+								id="text-source-title"
+								value={textTitle}
+								onChange={(e) => setTextTitle(e.target.value)}
+								placeholder={
+									paste.trim()
+										? deriveTextSourceTitle(paste)
+										: "Defaults to the first line of your text"
+								}
+								maxLength={INGEST_LIMITS.maxTitleLength}
+								disabled={isAdding}
+							/>
+						</div>
 					) : null}
 
 					<div

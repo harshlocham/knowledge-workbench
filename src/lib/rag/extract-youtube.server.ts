@@ -1,12 +1,15 @@
-import { fetchTranscript } from "youtube-transcript";
-
 import type { VttCue } from "#/lib/rag/parse-vtt.server.ts";
 import {
+	type CaptionKind,
+	captionTracklistFromPlayerResponse,
+	captionTracksFromTracklist,
+	detectOriginalLanguage,
+	rankCaptionCandidates,
+} from "#/lib/rag/youtube-caption-tracks.ts";
+import {
 	captionFetchUrls,
-	captionTracksFromPlayerResponse,
 	parseTranscriptXml,
 	parseYtInitialPlayerResponse,
-	sortCaptionTracks,
 	titleFromPlayerResponse,
 	transcriptItemsToCues,
 	type YoutubeTranscriptItem,
@@ -22,6 +25,10 @@ export type ExtractedYoutubeTranscript = {
 	title: string;
 	cues: VttCue[];
 	language?: string;
+	/** manual / auto (ASR) / translated — shown as "Captions: en (auto)". */
+	captionKind?: CaptionKind;
+	/** Underlying track language when `captionKind` is "translated". */
+	captionSourceLanguage?: string;
 };
 
 export { extractYoutubeVideoId, youtubeWatchUrl };
@@ -120,13 +127,51 @@ function mapTranscriptFetchError(message: string): Error {
 	return new Error(message);
 }
 
-/**
- * Watch-page fallback: youtube-transcript's InnerTube path can return [] and
- * skip HTML scraping (empty array is truthy). Try tracks ourselves via proxy.
- */
-async function fetchTranscriptViaWatchPage(
+const INNERTUBE_API_URL =
+	"https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
+const INNERTUBE_CLIENT_VERSION = "20.10.38";
+const INNERTUBE_USER_AGENT = `com.google.android.youtube/${INNERTUBE_CLIENT_VERSION} (Linux; U; Android 14)`;
+
+type CaptionFetchResult = {
+	items: YoutubeTranscriptItem[];
+	title: string | null;
+	language?: string;
+	captionKind?: CaptionKind;
+	captionSourceLanguage?: string;
+};
+
+/** InnerTube player response (Android client) — includes the full caption track list. */
+async function fetchPlayerViaInnerTube(
 	videoId: string,
-): Promise<{ items: YoutubeTranscriptItem[]; title: string | null }> {
+): Promise<Record<string, unknown> | null> {
+	try {
+		const response = await youtubeFetch(INNERTUBE_API_URL, {
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				"User-Agent": INNERTUBE_USER_AGENT,
+			},
+			body: JSON.stringify({
+				context: {
+					client: {
+						clientName: "ANDROID",
+						clientVersion: INNERTUBE_CLIENT_VERSION,
+					},
+				},
+				videoId,
+			}),
+		});
+		if (!response.ok) return null;
+		return (await response.json()) as Record<string, unknown>;
+	} catch {
+		return null;
+	}
+}
+
+/** Watch-page HTML fallback when InnerTube returns no tracks. */
+async function fetchPlayerViaWatchPage(
+	videoId: string,
+): Promise<Record<string, unknown> | null> {
 	const response = await youtubeFetch(youtubeWatchUrl(videoId), {
 		headers: {
 			"User-Agent": USER_AGENT,
@@ -141,19 +186,31 @@ async function fetchTranscriptViaWatchPage(
 		);
 	}
 
-	const player = parseYtInitialPlayerResponse(html);
-	if (!player) {
-		return { items: [], title: null };
-	}
+	return parseYtInitialPlayerResponse(html);
+}
+
+/**
+ * Rank the player's caption tracks (original language → English → auto →
+ * translated) and return the first candidate that yields text.
+ */
+async function fetchCaptionsFromPlayer(
+	player: Record<string, unknown> | null,
+): Promise<CaptionFetchResult | null> {
+	if (!player) return null;
 
 	const title = titleFromPlayerResponse(player);
-	const tracks = sortCaptionTracks(captionTracksFromPlayerResponse(player));
+	const tracklist = captionTracklistFromPlayerResponse(player);
+	const tracks = captionTracksFromTracklist(tracklist);
 	if (tracks.length === 0) {
 		return { items: [], title };
 	}
 
-	for (const track of tracks) {
-		for (const url of captionFetchUrls(track.baseUrl)) {
+	const candidates = rankCaptionCandidates(tracks, {
+		originalLanguage: detectOriginalLanguage(tracklist, tracks),
+	});
+
+	for (const candidate of candidates) {
+		for (const url of captionFetchUrls(candidate.url)) {
 			try {
 				const captionUrl = new URL(url);
 				if (!captionUrl.hostname.endsWith("youtube.com")) {
@@ -164,14 +221,20 @@ async function fetchTranscriptViaWatchPage(
 				});
 				if (!captionResponse.ok) continue;
 				const xml = await captionResponse.text();
-				const items = parseTranscriptXml(xml, track.languageCode).filter(
+				const items = parseTranscriptXml(xml, candidate.languageCode).filter(
 					(item) => item.text.trim().length > 0,
 				);
 				if (items.length > 0) {
-					return { items, title };
+					return {
+						items,
+						title,
+						language: candidate.languageCode,
+						captionKind: candidate.kind,
+						captionSourceLanguage: candidate.sourceLanguageCode,
+					};
 				}
 			} catch {
-				// try next track/url
+				// try next candidate/url
 			}
 		}
 	}
@@ -181,27 +244,24 @@ async function fetchTranscriptViaWatchPage(
 
 async function fetchTranscriptItems(
 	videoId: string,
-): Promise<{ items: YoutubeTranscriptItem[]; pageTitle: string | null }> {
-	// Library first (InnerTube). Empty [] must not stop the HTML fallback.
-	try {
-		const items = await fetchTranscript(videoId, { fetch: youtubeFetch });
-		if (items.length > 0) {
-			return { items, pageTitle: null };
-		}
-	} catch (error) {
-		const message = transcriptFetchErrorMessage(error);
-		// Hard failures that HTML won't fix — rethrow after mapping later.
-		if (
-			/too many|captcha|receiving too many requests|sign in to confirm|not a bot/i.test(
-				message,
-			)
-		) {
-			throw error;
-		}
-		// disabled / unavailable — still try watch page once (sometimes more accurate)
+): Promise<CaptionFetchResult> {
+	// InnerTube first; an empty result must not stop the HTML fallback.
+	const viaInnerTube = await fetchCaptionsFromPlayer(
+		await fetchPlayerViaInnerTube(videoId),
+	);
+	if (viaInnerTube && viaInnerTube.items.length > 0) {
+		return viaInnerTube;
 	}
 
-	return fetchTranscriptViaWatchPage(videoId);
+	const viaWatchPage = await fetchCaptionsFromPlayer(
+		await fetchPlayerViaWatchPage(videoId),
+	);
+	return (
+		viaWatchPage ?? {
+			items: [],
+			title: viaInnerTube?.title ?? null,
+		}
+	);
 }
 
 async function fetchTranscriptWithRetry(videoId: string) {
@@ -211,9 +271,9 @@ async function fetchTranscriptWithRetry(videoId: string) {
 	for (let attempt = 1; attempt <= TRANSCRIPT_FETCH_ATTEMPTS; attempt++) {
 		try {
 			const result = await fetchTranscriptItems(videoId);
-			pageTitle = result.pageTitle ?? pageTitle;
+			pageTitle = result.title ?? pageTitle;
 			if (result.items.length > 0) {
-				return { items: result.items, pageTitle };
+				return { ...result, title: pageTitle };
 			}
 			lastError = new Error("YouTube returned an empty transcript");
 		} catch (error) {
@@ -254,7 +314,13 @@ export async function extractYoutubeTranscript(
 	const videoId = extractYoutubeVideoId(rawUrlOrId);
 	const watchUrl = youtubeWatchUrl(videoId);
 
-	const { items, pageTitle } = await fetchTranscriptWithRetry(videoId);
+	const {
+		items,
+		title: pageTitle,
+		language,
+		captionKind,
+		captionSourceLanguage,
+	} = await fetchTranscriptWithRetry(videoId);
 
 	if (!items.length) {
 		throw mapTranscriptFetchError("YouTube returned an empty transcript");
@@ -273,6 +339,8 @@ export async function extractYoutubeTranscript(
 		watchUrl,
 		title,
 		cues,
-		language: items[0]?.lang,
+		language: language ?? items[0]?.lang,
+		captionKind,
+		captionSourceLanguage,
 	};
 }

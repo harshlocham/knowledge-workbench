@@ -5,55 +5,11 @@ import { db } from "#/db/index.ts";
 import { messages } from "#/db/schema/messages.ts";
 import { sources } from "#/db/schema/sources.ts";
 import type { ChatMessageDTO } from "#/features/chat/chat.types.ts";
-import type { SourceDTO } from "#/features/sources/sources.functions.ts";
 import { requireOwnedNotebook } from "#/features/sources/notebook-access.server.ts";
-import type { IndexProgress } from "#/lib/rag/index-source.server.ts";
+import { toSourceDTO } from "#/features/sources/source-dto.ts";
 
 /** How long to keep SSE open after indexing so a delayed batch overview can land. */
 const OVERVIEW_GRACE_MS = 90_000;
-
-function readMetaNumber(metadata: unknown, key: string): number | null {
-	if (!metadata || typeof metadata !== "object") return null;
-	const value = (metadata as Record<string, unknown>)[key];
-	return typeof value === "number" ? value : null;
-}
-
-function readIndexProgress(metadata: unknown): IndexProgress | null {
-	if (!metadata || typeof metadata !== "object") return null;
-	const value = (metadata as Record<string, unknown>).indexProgress;
-	if (!value || typeof value !== "object") return null;
-	const progress = value as Partial<IndexProgress>;
-	if (
-		typeof progress.phase !== "string" ||
-		typeof progress.percent !== "number" ||
-		typeof progress.message !== "string"
-	) {
-		return null;
-	}
-	return {
-		phase: progress.phase as IndexProgress["phase"],
-		percent: progress.percent,
-		message: progress.message,
-	};
-}
-
-function toSourceDTO(row: typeof sources.$inferSelect): SourceDTO {
-	return {
-		id: row.id,
-		notebookId: row.notebookId,
-		type: row.type,
-		title: row.title,
-		status: row.status,
-		errorMessage: row.errorMessage,
-		originalUrl: row.originalUrl,
-		charCount: readMetaNumber(row.metadata, "charCount"),
-		chunkCount: readMetaNumber(row.metadata, "chunkCount"),
-		pageCount: readMetaNumber(row.metadata, "pageCount"),
-		indexProgress: readIndexProgress(row.metadata),
-		createdAt: row.createdAt.toISOString(),
-		updatedAt: row.updatedAt.toISOString(),
-	};
-}
 
 function toMessageDTO(row: typeof messages.$inferSelect): ChatMessageDTO {
 	return {

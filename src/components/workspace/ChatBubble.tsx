@@ -6,6 +6,7 @@ import { CitationChips } from "#/components/workspace/CitationChips.tsx";
 import { MarkdownWithCitations } from "#/components/workspace/MarkdownWithCitations.tsx";
 import type { MessageCitation } from "#/db/schema/messages.ts";
 import type { ChatMessageDTO } from "#/features/chat/chat.functions.ts";
+import { displayableAnswer } from "#/lib/chat/answer-citations.ts";
 import { splitFollowUpQuestions } from "#/lib/chat/follow-up-questions.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -29,17 +30,22 @@ export function ChatBubble({
 	const [copied, setCopied] = useState(false);
 	const isUser = message.role === "user";
 
-	const citationChips = useMemo(
-		() => message.citations ?? [],
-		[message.citations],
+	// Refusals show no chips; duplicate (source, chunk) chips collapse.
+	const display = useMemo(
+		() =>
+			isUser
+				? { content: message.content, citations: [] }
+				: displayableAnswer(message.content, message.citations ?? []),
+		[isUser, message.content, message.citations],
 	);
+	const citationChips = display.citations;
 
 	const { body: assistantBody, questions: followUps } = useMemo(
 		() =>
 			isUser
-				? { body: message.content, questions: [] as string[] }
-				: splitFollowUpQuestions(message.content),
-		[isUser, message.content],
+				? { body: display.content, questions: [] as string[] }
+				: splitFollowUpQuestions(display.content),
+		[isUser, display.content],
 	);
 
 	async function handleCopy() {

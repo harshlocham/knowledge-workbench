@@ -71,8 +71,28 @@ export function chunkPlainText(
 			break;
 		}
 
-		start = Math.max(end - overlap, start + 1);
+		start = overlapStart(normalized, end - overlap, start + 1);
 	}
 
 	return chunks;
+}
+
+/** A word longer than this (URLs, hashes) is cut rather than walked back over. */
+const MAX_WORD_SNAP = 40;
+
+/**
+ * Where the next chunk starts: `end - overlap`, moved back to the start of the
+ * word it lands in so chunks never begin mid-word ("owers include…"). Never
+ * before `minStart`, which guarantees progress.
+ */
+function overlapStart(text: string, target: number, minStart: number) {
+	const start = Math.max(target, minStart);
+	const floor = Math.max(minStart, start - MAX_WORD_SNAP);
+	let snapped = start;
+	while (snapped > floor && /\S/.test(text[snapped - 1] ?? "")) {
+		snapped -= 1;
+	}
+	const atWordStart = snapped === 0 || !/\S/.test(text[snapped - 1] ?? "");
+	// No word boundary within reach (URLs, hashes): keep the raw offset.
+	return atWordStart ? snapped : start;
 }

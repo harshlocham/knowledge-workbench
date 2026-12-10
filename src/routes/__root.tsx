@@ -1,16 +1,13 @@
+import type { QueryClient } from "@tanstack/react-query";
 import {
+	createRootRouteWithContext,
 	HeadContent,
 	Scripts,
-	createRootRouteWithContext,
 } from "@tanstack/react-router";
-import { TanStackDevtools } from "@tanstack/react-devtools";
-
+import { AppDevtools } from "#/components/app-devtools.tsx";
 import { ThemeProvider } from "#/components/theme-provider.tsx";
 import ClerkProvider from "../integrations/clerk/provider";
-
 import appCss from "../styles.css?url";
-
-import type { QueryClient } from "@tanstack/react-query";
 
 interface MyRouterContext {
 	queryClient: QueryClient;
@@ -55,11 +52,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 				>
 					<ClerkProvider>
 						{children}
-						<TanStackDevtools
-							config={{
-								position: "bottom-right",
-							}}
-						/>
+						<AppDevtools />
 					</ClerkProvider>
 				</ThemeProvider>
 				<Scripts />

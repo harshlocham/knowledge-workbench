@@ -21,8 +21,11 @@ import { chunkArticleText } from "#/lib/rag/chunk-article.ts";
 import { chunkPlainText } from "#/lib/rag/chunk.ts";
 import {
 	extractArticleFromHtml,
+	fetchPageHtml,
 	htmlToPlainText,
+	SITE_BLOCKED_MESSAGE,
 } from "#/lib/rag/extract-url.server.ts";
+import { friendlyIngestError } from "#/lib/ingest/limits.ts";
 
 const FIXTURES = join(
 	dirname(fileURLToPath(import.meta.url)),
@@ -567,6 +570,149 @@ group("extraction quality gate");
 }
 
 // ---------------------------------------------------------------------------
+
+group("encyclopedia boilerplate (Wikipedia-style markup)");
+{
+	const para = (text: string) => `<p>${text}</p>`;
+	const prose =
+		"The Example Act 1988 is a law dealing with privacy. It sets out principles that govern how agencies collect and use personal information, and it gives people the right to access information held about them.";
+	const html = `<!doctype html><html><head><title>Example Act 1988 - Wikipedia</title></head><body>
+<div id="content"><h1>Example Act 1988</h1>
+<div id="bodyContent"><div id="siteSub" class="noprint">From Wikipedia, the free encyclopedia</div>
+<div class="mw-content-ltr mw-parser-output">
+<div class="shortdescription nomobile noexcerpt noprint searchaux">Australian law</div>
+<table class="infobox"><tbody><tr><th>Citation</th><td>Example Act 1988 (Cth)</td></tr><tr><th>Enacted by</th><td>House of Representatives</td></tr></tbody></table>
+${para(`${prose}<sup class="reference"><a href="#cite_note-1">[1]</a></sup> More detail follows.<sup class="noprint Inline-Template Template-Fact">[<i>citation needed</i>]</sup>`)}
+${para(prose)}
+<div class="mw-heading mw-heading2"><h2 id="Amendments">Amendments</h2><span class="mw-editsection">[edit]</span></div>
+${para(`The Act was amended in 2000 to cover the private sector. ${prose}`)}
+<div class="mw-heading mw-heading2"><h2 id="See_also">See also</h2></div>
+<ul><li><a href="/wiki/Other">Telecommunications Act 1997</a></li></ul>
+<div class="mw-heading mw-heading2"><h2 id="References">References</h2></div>
+<div class="reflist"><ol class="references"><li id="cite_note-1">"Rights and responsibilities". OAIC. Retrieved 2026.</li></ol></div>
+<div class="mw-heading mw-heading2"><h2 id="External_links">External links</h2></div>
+<ul><li><a href="https://example.org">Full text of the Act</a></li></ul>
+<div role="navigation" class="navbox">Australian privacy law navbox</div>
+</div></div></div></body></html>`;
+	const article = extractArticleFromHtml(html, "https://en.wikipedia.org/wiki/Example_Act_1988");
+
+	test("drops the site tagline, short description and infobox", () => {
+		assert.ok(!article.content.includes("From Wikipedia"), article.content.slice(0, 200));
+		assert.ok(!article.content.includes("Australian law\n"));
+		assert.ok(!article.content.includes("Enacted by"));
+	});
+
+	test("drops footnote markers and [citation needed]", () => {
+		assert.ok(!/\[\d+\]/.test(article.content), "no [n] footnote markers");
+		assert.ok(!article.content.includes("citation needed"));
+		assert.ok(!article.content.includes("[edit]"));
+	});
+
+	test("drops See also / References / External links sections", () => {
+		assert.ok(!article.content.includes("Telecommunications Act 1997"));
+		assert.ok(!article.content.includes("Rights and responsibilities"));
+		assert.ok(!article.content.includes("Full text of the Act"));
+		assert.ok(!article.content.includes("navbox"));
+	});
+
+	test("keeps the prose and real section headings", () => {
+		assert.ok(article.content.startsWith("The Example Act 1988 is a law"));
+		assert.ok(article.content.includes("## Amendments"));
+		assert.ok(article.content.includes("amended in 2000"));
+		assertHeadingOffsetsAreExact(article);
+	});
+}
+
+// ---------------------------------------------------------------------------
+
+group("website fetch (browser headers, retry, blocked message)");
+{
+	const htmlResponse = (status: number, body = "<html><body><p>ok</p></body></html>") =>
+		new Response(body, { status, headers: { "content-type": "text/html" } });
+	const noSleep = async () => undefined;
+
+	const asyncTests: Array<Promise<void>> = [];
+	const testAsync = (name: string, fn: () => Promise<void>) => {
+		asyncTests.push(
+			fn().then(
+				() => {
+					passed += 1;
+					console.log(`  ok   ${name}`);
+				},
+				(error) => {
+					failures.push(name);
+					console.log(`  FAIL ${name}`);
+					console.log(`       ${error instanceof Error ? error.message : error}`);
+				},
+			),
+		);
+	};
+
+	testAsync("sends a browser User-Agent and Accept headers", async () => {
+		let headers: Headers | undefined;
+		await fetchPageHtml("https://example.com/", {
+			sleep: noSleep,
+			fetchImpl: (async (_url: string, init?: RequestInit) => {
+				headers = new Headers(init?.headers);
+				return htmlResponse(200);
+			}) as typeof fetch,
+		});
+		assert.match(headers?.get("user-agent") ?? "", /Mozilla\/5\.0 .*Chrome\//);
+		assert.match(headers?.get("accept") ?? "", /text\/html/);
+		assert.ok(headers?.get("accept-language"));
+	});
+
+	for (const status of [403, 429]) {
+		testAsync(`HTTP ${status} is retried once, then succeeds`, async () => {
+			let calls = 0;
+			const result = await fetchPageHtml("https://example.com/", {
+				sleep: noSleep,
+				fetchImpl: (async () => {
+					calls += 1;
+					return htmlResponse(calls === 1 ? status : 200);
+				}) as typeof fetch,
+			});
+			assert.equal(calls, 2);
+			assert.match(result.html, /ok/);
+		});
+	}
+
+	testAsync("a second 403 gives the blocked-site message (not an OpenAI one)", async () => {
+		let calls = 0;
+		await assert.rejects(
+			fetchPageHtml("https://www.oaic.gov.au/privacy/australian-privacy-principles", {
+				sleep: noSleep,
+				fetchImpl: (async () => {
+					calls += 1;
+					return htmlResponse(calls === 1 ? 403 : 429);
+				}) as typeof fetch,
+			}),
+			(error: Error) => {
+				assert.equal(error.message, SITE_BLOCKED_MESSAGE);
+				assert.equal(friendlyIngestError(error, "fallback"), SITE_BLOCKED_MESSAGE);
+				return true;
+			},
+		);
+		assert.equal(calls, 2);
+	});
+
+	testAsync("other HTTP errors are not retried", async () => {
+		let calls = 0;
+		await assert.rejects(
+			fetchPageHtml("https://example.com/", {
+				sleep: noSleep,
+				fetchImpl: (async () => {
+					calls += 1;
+					return htmlResponse(500);
+				}) as typeof fetch,
+			}),
+			/HTTP 500/,
+		);
+		assert.equal(calls, 1);
+	});
+
+	await Promise.all(asyncTests);
+}
 
 console.log(
 	`\n${passed} passed, ${failures.length} failed${

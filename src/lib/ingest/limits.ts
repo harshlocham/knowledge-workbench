@@ -43,6 +43,10 @@ export function friendlyIngestError(error: unknown, fallback: string) {
 
 	const lower = message.toLowerCase();
 
+	// Website refused us (403/429 after a retry) — not an OpenAI rate limit.
+	if (lower.includes("blocked automated access")) {
+		return message;
+	}
 	if (lower.includes("too many")) {
 		return message;
 	}

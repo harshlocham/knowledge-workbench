@@ -5,6 +5,7 @@ export type AskStreamPhase =
 	| "searching"
 	| "ranking"
 	| "writing"
+	| "verifying"
 	| "saving";
 
 export type AskStreamHandlers = {

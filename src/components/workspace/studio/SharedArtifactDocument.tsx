@@ -123,6 +123,7 @@ export function SharedArtifactDocument({
 					artifact={artifact}
 					activeCitationKey={activeCitationKey}
 					onCitationClick={(citation) => handleCitationClick(citation)}
+					interactive={false}
 				/>
 			) : artifact.type === "compare_sources" ? (
 				<CompareSourcesView

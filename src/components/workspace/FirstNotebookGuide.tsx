@@ -22,7 +22,7 @@ export function FirstNotebookGuide({
 	return (
 		<div className="rounded-xl border border-dashed border-border bg-card px-4 py-4 sm:px-5">
 			<h3 className="font-[Fraunces,serif] text-base font-semibold text-foreground">
-				Build your first knowledge base
+				Build your first learning path
 			</h3>
 			<ol className="mt-3 space-y-1.5 text-sm text-muted-foreground">
 				<li>
@@ -34,12 +34,12 @@ export function FirstNotebookGuide({
 					they show as ready.
 				</li>
 				<li>
-					<span className="font-medium text-foreground">3.</span> Ask your first
-					question or open Research Studio.
+					<span className="font-medium text-foreground">3.</span> Build a
+					Learning Roadmap from those sources.
 				</li>
 				<li>
-					<span className="font-medium text-foreground">4.</span> Generate a
-					Study Guide or Learning Roadmap.
+					<span className="font-medium text-foreground">4.</span> Work through
+					steps, jump to exact evidence — or ask a question in Chat.
 				</li>
 			</ol>
 			<div className="mt-4 flex flex-wrap gap-2">

@@ -4,6 +4,7 @@ import {
 	Link2,
 	MoreHorizontal,
 	RefreshCw,
+	RotateCcw,
 	Trash2,
 	Type,
 	Youtube,
@@ -86,6 +87,9 @@ export function SourceCard({
 							{source.chunkCount != null
 								? ` · ${source.chunkCount} chunks`
 								: ""}
+							{source.captionLanguage
+								? ` · Captions: ${source.captionLanguage}`
+								: ""}
 						</span>
 						{pending && source.indexProgress?.message ? (
 							<span className="mt-1 block line-clamp-2 text-xs text-primary">
@@ -117,10 +121,17 @@ export function SourceCard({
 					</DropdownMenuTrigger>
 					<DropdownMenuContent align="end">
 						<DropdownMenuItem onClick={onOpen}>Open</DropdownMenuItem>
-						<DropdownMenuItem disabled={busy || pending} onClick={onReindex}>
-							<RefreshCw />
-							Re-index for better answers
-						</DropdownMenuItem>
+						{source.status === "failed" ? (
+							<DropdownMenuItem disabled={busy} onClick={onReindex}>
+								<RotateCcw />
+								Retry
+							</DropdownMenuItem>
+						) : source.status === "ready" ? (
+							<DropdownMenuItem disabled={busy} onClick={onReindex}>
+								<RefreshCw />
+								Re-index
+							</DropdownMenuItem>
+						) : null}
 						<DropdownMenuItem
 							variant="destructive"
 							disabled={busy}

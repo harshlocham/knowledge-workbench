@@ -1,6 +1,7 @@
 import { formatCompactTime } from "#/components/notebook/source-viewer/format.ts";
 import { citationKey } from "#/components/workspace/MarkdownWithCitations.tsx";
 import type { MessageCitation } from "#/db/schema/messages.ts";
+import { dedupeCitations } from "#/lib/chat/answer-citations.ts";
 import { sectionLabel } from "#/lib/locator.ts";
 import { cn } from "#/lib/utils.ts";
 
@@ -24,13 +25,14 @@ export function CitationChips({
 	onCitationClick: (citation: MessageCitation, ownerId: string) => void;
 	className?: string;
 }) {
-	if (citations.length === 0) {
+	const chips = dedupeCitations(citations);
+	if (chips.length === 0) {
 		return null;
 	}
 
 	return (
 		<div className={cn("flex flex-wrap gap-1.5", className)}>
-			{citations.map((citation) => {
+			{chips.map((citation) => {
 				const key = citationKey(ownerId, citation);
 				const section = sectionLabel(citation.locator);
 				return (

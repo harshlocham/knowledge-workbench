@@ -193,6 +193,7 @@ export function ArtifactDocument({
 					artifact={artifact}
 					activeCitationKey={activeCitationKey}
 					onCitationClick={onCitationClick}
+					interactive
 				/>
 			) : artifact.type === "compare_sources" ? (
 				<CompareSourcesView

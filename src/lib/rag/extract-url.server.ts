@@ -464,6 +464,127 @@ export function htmlToPlainText(html: string): ExtractedText {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Boilerplate removal (before Readability)                                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Elements that are never article prose: site taglines ("From Wikipedia, the
+ * free encyclopedia"), infoboxes, navigation boxes, maintenance banners,
+ * edit links, footnote markers ("[1]", "[citation needed]"), reference lists,
+ * breadcrumbs, share bars and cookie notices. Footnote markers matter beyond
+ * noise: "[1]" inside a chunk reads like one of our own citation numbers.
+ */
+const BOILERPLATE_SELECTORS = [
+	"#siteSub",
+	"#contentSub",
+	"#contentSub2",
+	"#jump-to-nav",
+	".mw-jump-link",
+	".mw-editsection",
+	".shortdescription",
+	".hatnote",
+	".infobox",
+	".navbox",
+	".vertical-navbox",
+	".sidebar",
+	".ambox",
+	".metadata",
+	".noprint",
+	".mw-empty-elt",
+	"sup.reference",
+	".reflist",
+	".mw-references-wrap",
+	"ol.references",
+	".mw-cite-backlink",
+	"#toc",
+	".toc",
+	".catlinks",
+	".printfooter",
+	"[aria-label='breadcrumb' i]",
+	".breadcrumb",
+	".breadcrumbs",
+	".skip-link",
+	".skip-to-content",
+	".cookie-banner",
+	".cookie-notice",
+	"#cookie-banner",
+	"#onetrust-banner-sdk",
+	".social-share",
+	".share-buttons",
+];
+
+/** Trailing sections that list links/citations rather than content. */
+const BOILERPLATE_SECTION_TITLES =
+	/^(?:references|external links|see also|further reading|notes|footnotes|citations|bibliography|notes and references|sources)$/i;
+
+const NEVER_REMOVE = new Set(["html", "body", "main", "article"]);
+
+function headingLevel(el: Element): number | null {
+	const match = /^h([1-6])$/i.exec(el.tagName);
+	if (match) return Number(match[1]);
+	// Wikipedia wraps headings: <div class="mw-heading mw-heading2"><h2>…</h2></div>
+	const inner = el.querySelector("h1, h2, h3, h4, h5, h6");
+	if (
+		inner &&
+		el.children.length === 1 &&
+		collapse(el.textContent) === collapse(inner.textContent)
+	) {
+		return Number(inner.tagName.slice(1));
+	}
+	return null;
+}
+
+/** Remove a reference-style section: its heading block and following siblings up to the next heading of the same or higher level. */
+function removeBoilerplateSections(document: Document) {
+	for (const heading of Array.from(document.querySelectorAll("h2, h3"))) {
+		if (!BOILERPLATE_SECTION_TITLES.test(collapse(heading.textContent)))
+			continue;
+		if (!heading.isConnected) continue;
+
+		const level = Number(heading.tagName.slice(1));
+		const section = heading.parentElement?.closest("section");
+		if (
+			section &&
+			section.querySelector("h1, h2, h3, h4, h5, h6") === heading
+		) {
+			section.remove();
+			continue;
+		}
+
+		const wrapper =
+			heading.parentElement && headingLevel(heading.parentElement) === level
+				? heading.parentElement
+				: heading;
+		let next = wrapper.nextElementSibling;
+		wrapper.remove();
+		while (next) {
+			const nextLevel = headingLevel(next);
+			if (nextLevel !== null && nextLevel <= level) break;
+			const after = next.nextElementSibling;
+			next.remove();
+			next = after;
+		}
+	}
+}
+
+/** Strip page boilerplate in place. Exported for tests. */
+export function stripBoilerplate(document: Document) {
+	for (const selector of BOILERPLATE_SELECTORS) {
+		let matches: Element[];
+		try {
+			matches = Array.from(document.querySelectorAll(selector));
+		} catch {
+			continue;
+		}
+		for (const el of matches) {
+			if (NEVER_REMOVE.has(el.tagName.toLowerCase())) continue;
+			el.remove();
+		}
+	}
+	removeBoilerplateSections(document);
+}
+
+/* -------------------------------------------------------------------------- */
 /* Candidate selection                                                         */
 /* -------------------------------------------------------------------------- */
 
@@ -558,6 +679,7 @@ export function extractArticleFromHtml(
 	// Readability rewrites the document it is given, so read metadata first.
 	const documentTitle = collapse(document.title);
 	const canonicalUrl = resolveCanonicalUrl(document as Document, url);
+	stripBoilerplate(document as unknown as Document);
 
 	// Readability uses document.baseURI for relative URL resolution.
 	Object.defineProperty(document, "baseURI", {
@@ -600,6 +722,7 @@ export function extractArticleFromHtml(
 	if (!best || !isGoodEnough(best)) {
 		// Re-parse: the document above was consumed by Readability.
 		const { document: pristine } = parseHTML(html);
+		stripBoilerplate(pristine as unknown as Document);
 		candidates.push(...fallbackCandidates(pristine as Document));
 
 		best = candidates.reduce((winner, candidate) =>
@@ -622,28 +745,47 @@ export function extractArticleFromHtml(
 	};
 }
 
-/** Fetch a page and extract readable article content via Mozilla Readability. */
-export async function extractUrlArticle(
-	rawUrl: string,
-): Promise<ExtractedUrlArticle> {
-	const url = normalizeUrl(rawUrl);
+/** Shown when a site refuses automated fetches even after a retry. */
+export const SITE_BLOCKED_MESSAGE =
+	"This site blocked automated access. Try uploading the page as a PDF or pasting its text.";
 
+/** A realistic desktop-browser request; many sites 403 obvious bot user agents. */
+export const BROWSER_REQUEST_HEADERS: Record<string, string> = {
+	"User-Agent":
+		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+	Accept:
+		"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+	"Accept-Language": "en-US,en;q=0.9",
+};
+
+const FETCH_TIMEOUT_MS = 20_000;
+const BLOCKED_RETRY_DELAY_MS = 1_500;
+const MAX_RETRY_AFTER_MS = 5_000;
+
+function isBlockedStatus(status: number) {
+	return status === 403 || status === 429;
+}
+
+/** Honour a short `Retry-After` (seconds) on 429; otherwise a fixed pause. */
+function retryDelayMs(response: Response) {
+	const header = response.headers.get("retry-after");
+	const seconds = header ? Number(header) : Number.NaN;
+	if (Number.isFinite(seconds) && seconds >= 0) {
+		return Math.min(seconds * 1000, MAX_RETRY_AFTER_MS);
+	}
+	return BLOCKED_RETRY_DELAY_MS;
+}
+
+async function fetchOnce(url: string, fetchImpl: typeof fetch) {
 	const controller = new AbortController();
-	const timeout = setTimeout(() => controller.abort(), 20_000);
-
-	let response: Response;
+	const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
 	try {
-		response = await fetch(url, {
+		return await fetchImpl(url, {
 			redirect: "follow",
 			signal: controller.signal,
-			headers: {
-				"User-Agent":
-					"KnowledgeWorkbenchBot/1.0 (+https://localhost; research assistant)",
-				Accept: "text/html,application/xhtml+xml",
-			},
+			headers: BROWSER_REQUEST_HEADERS,
 		});
 	} catch (error) {
-		clearTimeout(timeout);
 		if (error instanceof Error && error.name === "AbortError") {
 			throw new Error("Timed out while fetching the URL");
 		}
@@ -652,6 +794,33 @@ export async function extractUrlArticle(
 		);
 	} finally {
 		clearTimeout(timeout);
+	}
+}
+
+/**
+ * Fetch a page as a browser would. 403/429 are retried once; a second refusal
+ * throws SITE_BLOCKED_MESSAGE so the source card can say what to do instead.
+ */
+export async function fetchPageHtml(
+	url: string,
+	options: {
+		fetchImpl?: typeof fetch;
+		sleep?: (ms: number) => Promise<void>;
+	} = {},
+) {
+	const fetchImpl = options.fetchImpl ?? fetch;
+	const sleep =
+		options.sleep ??
+		((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+	let response = await fetchOnce(url, fetchImpl);
+	if (isBlockedStatus(response.status)) {
+		await response.body?.cancel().catch(() => undefined);
+		await sleep(retryDelayMs(response));
+		response = await fetchOnce(url, fetchImpl);
+		if (isBlockedStatus(response.status)) {
+			throw new Error(SITE_BLOCKED_MESSAGE);
+		}
 	}
 
 	if (!response.ok) {
@@ -667,8 +836,16 @@ export async function extractUrlArticle(
 		throw new Error("URL did not return an HTML page");
 	}
 
-	const html = await response.text();
-	return extractArticleFromHtml(html, response.url || url);
+	return { html: await response.text(), finalUrl: response.url || url };
+}
+
+/** Fetch a page and extract readable article content via Mozilla Readability. */
+export async function extractUrlArticle(
+	rawUrl: string,
+): Promise<ExtractedUrlArticle> {
+	const url = normalizeUrl(rawUrl);
+	const { html, finalUrl } = await fetchPageHtml(url);
+	return extractArticleFromHtml(html, finalUrl);
 }
 
 export { normalizeUrl };
